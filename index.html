@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reddit Extractor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Simple scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1a202c; /* dark-gray-800 */
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4a5568; /* dark-gray-600 */
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #718096; /* dark-gray-500 */
+        }
+        .comment-body {
+            white-space: pre-wrap; 
+            word-break: break-word;
+        }
+        .post-item:hover {
+            background-color: #2d3748; /* gray-700 */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 flex flex-col items-center min-h-screen p-4 sm:p-6">
+
+    <div class="w-full max-w-4xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl sm:text-5xl font-bold text-white mb-2">Reddit Extractor</h1>
+            <p class="text-lg text-gray-400">Paste a Subreddit or Post URL to view and download content.</p>
+        </header>
+
+        <!-- Input Section -->
+        <div class="bg-gray-800 p-6 rounded-2xl shadow-lg mb-8">
+            <div class="flex flex-col sm:flex-row gap-4">
+                <input type="text" id="redditUrl" placeholder="https://www.reddit.com/r/..." class="flex-grow bg-gray-700 border-2 border-gray-600 text-white placeholder-gray-400 rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:outline-none transition duration-200">
+                <button id="fetchBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg shadow-md transition-transform transform hover:scale-105 duration-200 flex items-center justify-center">
+                    <svg id="fetchIcon" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <svg id="loadingIcon" class="animate-spin h-5 w-5 mr-2 hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span id="buttonText">Fetch Content</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Message/Error Box -->
+        <div id="messageBox" class="hidden p-4 mb-6 rounded-lg text-center font-medium"></div>
+
+        <!-- Subreddit Post List Container -->
+        <div id="postListContainer" class="hidden bg-gray-800 p-4 sm:p-6 rounded-2xl shadow-lg mb-6">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 border-b border-gray-700 pb-3 gap-3">
+                <h2 id="subredditTitle" class="text-2xl font-bold text-white"></h2>
+                <button id="downloadSelectedBtn" class="hidden bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition-transform transform hover:scale-105 duration-200 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto" disabled>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span>Download Selected (<span id="selectedCount">0</span>)</span>
+                </button>
+            </div>
+            <div class="flex items-center mb-4">
+                <input type="checkbox" id="selectAllCheckbox" class="h-4 w-4 rounded bg-gray-700 border-gray-600 text-blue-500 focus:ring-blue-500">
+                <label for="selectAllCheckbox" class="ml-2 text-sm font-medium text-gray-300">Select All</label>
+            </div>
+            <div id="postList" class="space-y-3">
+                <!-- Post items will be injected here -->
+            </div>
+             <!-- Pagination and Limit Controls -->
+            <div id="subredditControls" class="hidden flex flex-col sm:flex-row justify-between items-center mt-6 pt-4 border-t border-gray-700 gap-4">
+                <div class="flex items-center gap-2">
+                    <label for="postsPerPage" class="text-sm font-medium text-gray-300">Posts per page:</label>
+                    <select id="postsPerPage" class="bg-gray-700 border border-gray-600 rounded-md px-2 py-1 text-sm focus:ring-blue-500 focus:border-blue-500">
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                        <option value="75">75</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="prevBtn" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed">Previous</button>
+                    <span id="pageIndicator" class="text-sm font-medium text-gray-400">Page 1</span>
+                    <button id="nextBtn" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed">Next</button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Single Post Info and Comments Section -->
+        <div id="resultsContainer" class="hidden">
+            <div id="postInfo" class="bg-gray-800 p-6 rounded-2xl shadow-lg mb-6">
+                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div>
+                        <h2 id="postTitle" class="text-2xl font-bold text-white mb-3"></h2>
+                        <div class="flex flex-wrap items-center text-gray-400 text-sm gap-x-4 gap-y-2">
+                           <span id="postAuthor"></span>
+                           <span id="postScore"></span>
+                           <span id="postNumComments"></span>
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                        <button id="backBtn" class="hidden bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition-transform transform hover:scale-105 duration-200 flex items-center justify-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
+                            Back to List
+                        </button>
+                         <button id="downloadBtn" class="hidden bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition-transform transform hover:scale-105 duration-200 flex items-center justify-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                            Download .txt
+                        </button>
+                    </div>
+                </div>
+                <div id="postSelfTextContainer" class="mt-4 border-t border-gray-700 pt-4 text-gray-300"></div>
+            </div>
+            <div id="commentsContainer" class="bg-gray-800 p-4 sm:p-6 rounded-2xl shadow-lg"></div>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const redditUrlInput = document.getElementById('redditUrl');
+        const fetchBtn = document.getElementById('fetchBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const backBtn = document.getElementById('backBtn');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const postListContainer = document.getElementById('postListContainer');
+        const postList = document.getElementById('postList');
+        const subredditTitle = document.getElementById('subredditTitle');
+        const postInfo = document.getElementById('postInfo');
+        const postTitle = document.getElementById('postTitle');
+        const postAuthor = document.getElementById('postAuthor');
+        const postScore = document.getElementById('postScore');
+        const postNumComments = document.getElementById('postNumComments');
+        const commentsContainer = document.getElementById('commentsContainer');
+        const messageBox = document.getElementById('messageBox');
+        const loadingIcon = document.getElementById('loadingIcon');
+        const fetchIcon = document.getElementById('fetchIcon');
+        const buttonText = document.getElementById('buttonText');
+        const downloadSelectedBtn = document.getElementById('downloadSelectedBtn');
+        const selectAllCheckbox = document.getElementById('selectAllCheckbox');
+        const selectedCount = document.getElementById('selectedCount');
+        const subredditControls = document.getElementById('subredditControls');
+        const postsPerPage = document.getElementById('postsPerPage');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const pageIndicator = document.getElementById('pageIndicator');
+
+
+        // State
+        let fetchedPostData = null;
+        let fetchedCommentsData = null;
+        let currentSubredditUrl = null;
+        let afterId = null;
+        let beforeId = null;
+        let pageCount = 0;
+        let currentPage = 1;
+
+        // Event Listeners
+        fetchBtn.addEventListener('click', handleFetch);
+        downloadBtn.addEventListener('click', generateAndDownloadFile);
+        backBtn.addEventListener('click', showPostList);
+        downloadSelectedBtn.addEventListener('click', handleDownloadSelected);
+        selectAllCheckbox.addEventListener('change', handleSelectAll);
+        postList.addEventListener('change', handleCheckboxChange);
+        postsPerPage.addEventListener('change', () => fetchSubredditPosts(currentSubredditUrl, 'initial'));
+        nextBtn.addEventListener('click', () => fetchSubredditPosts(currentSubredditUrl, 'next'));
+        prevBtn.addEventListener('click', () => fetchSubredditPosts(currentSubredditUrl, 'prev'));
+
+
+        redditUrlInput.addEventListener('keyup', (event) => {
+            if (event.key === 'Enter') handleFetch();
+        });
+
+        function setLoading(isLoading) {
+            fetchBtn.disabled = isLoading;
+            loadingIcon.classList.toggle('hidden', !isLoading);
+            fetchIcon.classList.toggle('hidden', isLoading);
+            buttonText.textContent = isLoading ? 'Fetching...' : 'Fetch Content';
+        }
+        
+        function showMessage(message, isError = false) {
+            messageBox.textContent = message;
+            messageBox.className = 'p-4 mb-6 rounded-lg text-center font-medium text-white';
+            messageBox.classList.add(isError ? 'bg-red-500' : 'bg-blue-500');
+            messageBox.classList.remove('hidden');
+        }
+
+        function clearAllResults() {
+            resultsContainer.classList.add('hidden');
+            postListContainer.classList.add('hidden');
+            subredditControls.classList.add('hidden');
+            downloadBtn.classList.add('hidden');
+            backBtn.classList.add('hidden');
+            downloadSelectedBtn.classList.add('hidden');
+            commentsContainer.innerHTML = '';
+            postList.innerHTML = '';
+            messageBox.classList.add('hidden');
+            fetchedPostData = null;
+            fetchedCommentsData = null;
+        }
+        
+        /**
+         * A wrapper for the fetch API that includes retries with exponential backoff
+         * and uses a CORS proxy to prevent network/browser-level fetch errors.
+         */
+        async function fetchWithRetry(url, retries = 3, delay = 1000) {
+            // Use a different CORS proxy to bypass potential browser/network restrictions.
+            const urlWithCacheBuster = `${url}${url.includes('?') ? '&' : '?'}_=${new Date().getTime()}`;
+            const proxyUrl = `https://cors.eu.org/${urlWithCacheBuster}`;
+            
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(proxyUrl);
+                    if (!response.ok) {
+                        if (response.status === 429) {
+                            console.warn(`Rate limited by proxy or Reddit. Retrying in ${delay / 1000}s...`);
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            delay *= 2; 
+                            continue; 
+                        }
+                        throw new Error(`Proxy or network response was not ok: ${response.status}`);
+                    }
+                    
+                    const text = await response.text();
+                    try {
+                        return JSON.parse(text);
+                    } catch (e) {
+                         console.error("Failed to parse JSON from proxy. Response text:", text);
+                         throw new Error(`Unexpected token '<', "${text.substring(0, 10)}..." is not valid JSON`);
+                    }
+
+                } catch (error) {
+                    console.error(`Fetch attempt ${i + 1} for ${url} failed:`, error);
+                    if (i === retries - 1) throw error; 
+                    
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+
+        function handleFetch() {
+            let url = redditUrlInput.value.trim();
+            if (!url) {
+                showMessage('Please enter a Reddit URL.', true);
+                return;
+            }
+
+            const postRegex = /reddit\.com\/r\/[a-zA-Z0-9_]+\/comments\//;
+            const subredditRegex = /reddit\.com\/r\/[a-zA-Z0-9_]+\/?($|\?|hot|new|top)/;
+
+            url = url.split('?')[0];
+            if (url.endsWith('/')) url = url.slice(0, -1);
+
+            if (postRegex.test(url)) {
+                fetchPostAndComments(url + '.json');
+                currentSubredditUrl = null;
+            } else if (subredditRegex.test(url)) {
+                fetchSubredditPosts(url + '.json', 'initial');
+            } else {
+                showMessage('Please enter a valid Reddit Post or Subreddit URL.', true);
+            }
+        }
+        
+        async function fetchSubredditPosts(baseUrl, direction = 'initial') {
+            if (direction === 'initial') {
+                clearAllResults();
+                pageCount = 0;
+                currentPage = 1;
+                afterId = null;
+                beforeId = null;
+                currentSubredditUrl = baseUrl;
+            }
+
+            setLoading(true);
+            postList.innerHTML = '';
+
+            const limit = postsPerPage.value;
+            let url = `${baseUrl}?limit=${limit}&count=${pageCount}`;
+
+            if (direction === 'next' && afterId) url += `&after=${afterId}`;
+            if (direction === 'prev' && beforeId) url += `&before=${beforeId}`;
+            
+            try {
+                const data = await fetchWithRetry(url);
+                
+                if (direction === 'next') currentPage++;
+                if (direction === 'prev') currentPage--;
+
+                const posts = data.data.children;
+                if (posts.length === 0) {
+                    showMessage('No more posts found.');
+                    nextBtn.disabled = true;
+                    return;
+                }
+
+                afterId = data.data.after;
+                beforeId = data.data.children[0]?.data.name;
+                pageCount += (direction === 'prev' ? -posts.length : posts.length);
+                
+                subredditTitle.textContent = `Posts from r/${posts[0].data.subreddit}`;
+                posts.forEach(post => postList.appendChild(createPostListItem(post.data)));
+                
+                postListContainer.classList.remove('hidden');
+                subredditControls.classList.remove('hidden');
+                downloadSelectedBtn.classList.remove('hidden');
+
+                pageIndicator.textContent = `Page ${currentPage}`;
+                prevBtn.disabled = currentPage === 1;
+                nextBtn.disabled = !afterId;
+
+                handleCheckboxChange();
+
+            } catch (error) {
+                console.error('Failed to fetch subreddit posts:', error);
+                showMessage('Fetch failed. Check your connection, disable ad-blockers, and try again.', true);
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        function createPostListItem(postData) {
+            const item = document.createElement('div');
+            item.className = 'post-item p-4 rounded-lg transition duration-200 border border-gray-700 flex items-start gap-4';
+            item.innerHTML = `
+                <input type="checkbox" class="post-checkbox mt-1 h-4 w-4 rounded bg-gray-700 border-gray-600 text-blue-500 focus:ring-blue-500" data-permalink="${postData.permalink}">
+                <div class="flex-grow">
+                    <p class="font-semibold text-white hover:underline cursor-pointer">${postData.title}</p>
+                    <div class="text-xs text-gray-400 mt-1">
+                        <span>⬆️ ${postData.score.toLocaleString()}</span> &middot;
+                        <span>💬 ${postData.num_comments.toLocaleString()} comments</span> &middot;
+                        <span>by u/${postData.author}</span>
+                    </div>
+                </div>
+            `;
+            item.querySelector('p').addEventListener('click', () => {
+                fetchPostAndComments(`https://www.reddit.com${postData.permalink}.json`);
+            });
+            return item;
+        }
+
+        function showPostList() {
+            resultsContainer.classList.add('hidden');
+            postListContainer.classList.remove('hidden');
+            subredditControls.classList.remove('hidden');
+        }
+
+        async function fetchPostAndComments(url) {
+            setLoading(true);
+            postListContainer.classList.add('hidden');
+            subredditControls.classList.add('hidden');
+            resultsContainer.classList.add('hidden'); 
+            commentsContainer.innerHTML = '';
+            
+            try {
+                const data = await fetchWithRetry(url);
+
+                fetchedPostData = data[0].data.children[0].data;
+                fetchedCommentsData = data[1].data.children;
+
+                displayPostInfo(fetchedPostData);
+
+                if (fetchedCommentsData.length === 0) {
+                    commentsContainer.innerHTML = '<p class="text-gray-400">This post has no comments yet.</p>';
+                } else {
+                    fetchedCommentsData.forEach(comment => {
+                        if (comment.kind === 't1') {
+                            commentsContainer.appendChild(createCommentElement(comment.data));
+                        }
+                    });
+                }
+                
+                resultsContainer.classList.remove('hidden');
+                downloadBtn.classList.remove('hidden');
+                if (currentSubredditUrl) {
+                    backBtn.classList.remove('hidden');
+                }
+
+            } catch (error) {
+                console.error('Failed to fetch comments:', error);
+                showMessage('Fetch failed. Check your connection, disable ad-blockers, and try again.', true);
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        function displayPostInfo(post) {
+            document.getElementById('postTitle').textContent = post.title;
+            document.getElementById('postAuthor').textContent = `by u/${post.author}`;
+            document.getElementById('postScore').textContent = `⬆️ ${post.score.toLocaleString()} points`;
+            document.getElementById('postNumComments').textContent = `💬 ${post.num_comments.toLocaleString()} comments`;
+
+            const postSelfTextContainer = document.getElementById('postSelfTextContainer');
+            postSelfTextContainer.innerHTML = '';
+            if (post.selftext_html) {
+                const cleanedSelfText = cleanAndGetPlainText(post.selftext_html);
+                if (cleanedSelfText) {
+                    const selfTextElement = document.createElement('p');
+                    selfTextElement.className = 'whitespace-pre-wrap';
+                    selfTextElement.innerText = `BY ${post.author}: ${cleanedSelfText}`;
+                    postSelfTextContainer.appendChild(selfTextElement);
+                }
+            }
+        }
+        
+        function cleanAndGetPlainText(htmlString) {
+            if (!htmlString) return '';
+            const decoder = document.createElement('textarea');
+            decoder.innerHTML = htmlString;
+            const decodedHtml = decoder.value;
+
+            const doc = new DOMParser().parseFromString(decodedHtml, 'text/html');
+            const body = doc.body;
+
+            const botSignature = "I am a bot, and this action was performed automatically";
+            const botElements = Array.from(body.querySelectorAll('p, i, em')).filter(el =>
+                el.textContent.includes(botSignature)
+            );
+            botElements.forEach(el => {
+                const container = el.closest('.md');
+                if (container) container.remove();
+                else el.remove();
+            });
+            
+            return (body.innerText || body.textContent).trim();
+        }
+
+        function createCommentElement(commentData, depth = 0) {
+            const commentDiv = document.createElement('div');
+            commentDiv.className = 'border-l-2 border-gray-700';
+            commentDiv.style.marginLeft = `${depth * 16}px`;
+            if (depth > 0) commentDiv.classList.add('mt-4', 'pt-4');
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'pl-4';
+            
+            const header = document.createElement('div');
+            header.className = 'flex items-center text-sm text-gray-400 mb-2';
+            
+            const authorSpan = document.createElement('span');
+            authorSpan.className = 'font-semibold text-blue-400 mr-3';
+            authorSpan.textContent = commentData.author;
+            header.appendChild(authorSpan);
+            
+            const scoreSpan = document.createElement('span');
+            scoreSpan.textContent = `⬆️ ${commentData.score?.toLocaleString() || 0}`;
+            header.appendChild(scoreSpan);
+            
+            contentDiv.appendChild(header);
+            
+            const body = document.createElement('div');
+            body.className = 'text-gray-300 prose prose-invert comment-body';
+            
+            const cleanedText = cleanAndGetPlainText(commentData.body_html);
+            body.innerText = cleanedText;
+
+            if (cleanedText) {
+                contentDiv.appendChild(body);
+            }
+            commentDiv.appendChild(contentDiv);
+            
+            if (commentData.replies && commentData.replies.kind === 'Listing') {
+                const repliesContainer = document.createElement('div');
+                commentData.replies.data.children.forEach(reply => {
+                    if (reply.kind === 't1') {
+                        repliesContainer.appendChild(createCommentElement(reply.data, depth + 1));
+                    }
+                });
+                commentDiv.appendChild(repliesContainer);
+            }
+            return commentDiv;
+        }
+        
+        function handleCheckboxChange() {
+            const allCheckboxes = document.querySelectorAll('.post-checkbox');
+            const checkedCheckboxes = document.querySelectorAll('.post-checkbox:checked');
+            selectedCount.textContent = checkedCheckboxes.length;
+            downloadSelectedBtn.disabled = checkedCheckboxes.length === 0;
+
+            if(checkedCheckboxes.length === allCheckboxes.length && allCheckboxes.length > 0){
+                selectAllCheckbox.checked = true;
+            } else {
+                selectAllCheckbox.checked = false;
+            }
+        }
+
+        function handleSelectAll(event) {
+            const checkboxes = document.querySelectorAll('.post-checkbox');
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = event.target.checked;
+            });
+            handleCheckboxChange();
+        }
+
+        async function handleDownloadSelected() {
+            const selectedCheckboxes = document.querySelectorAll('.post-checkbox:checked');
+            const permalinksToFetch = Array.from(selectedCheckboxes).map(cb => cb.dataset.permalink);
+
+            if (permalinksToFetch.length === 0) {
+                showMessage('No posts selected for download.', true);
+                return;
+            }
+
+            const originalButtonContent = downloadSelectedBtn.innerHTML;
+            downloadSelectedBtn.disabled = true;
+            downloadSelectedBtn.innerHTML = `
+                <svg class="animate-spin h-5 w-5 mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span>Downloading (0/${permalinksToFetch.length})</span>
+            `;
+
+            let fileContent = '';
+            let allPostData = [];
+            
+            try {
+                let downloadedCount = 0;
+                for (const permalink of permalinksToFetch) {
+                    const data = await fetchWithRetry(`https://www.reddit.com${permalink}.json`);
+                    allPostData.push(data);
+                    downloadedCount++;
+                    downloadSelectedBtn.querySelector('span').textContent = `Downloading (${downloadedCount}/${permalinksToFetch.length})`;
+                    // Increased delay between each successful fetch to be kinder to the API
+                    await new Promise(resolve => setTimeout(resolve, 500)); 
+                }
+
+                allPostData.forEach(data => {
+                    const postData = data[0].data.children[0].data;
+                    const commentsData = data[1].data.children;
+                    fileContent += '============================================================\n';
+                    fileContent += `POST FROM: r/${postData.subreddit} | Topic: ${postData.title}\n`;
+                    fileContent += '============================================================\n\n';
+
+                    if (postData.selftext_html) {
+                        const cleanedSelfText = cleanAndGetPlainText(postData.selftext_html);
+                        if (cleanedSelfText) fileContent += `BY ${postData.author}: ${cleanedSelfText}\n\n`;
+                    }
+                    fileContent += 'COMMENTS:\n\n';
+                    fileContent += getCommentsAsText(commentsData);
+                    fileContent += '\n\n';
+                });
+                
+                if (allPostData.length > 0) {
+                    const subName = allPostData[0][0].data.children[0].data.subreddit;
+                    triggerDownload(fileContent, `reddit_${subName}_${allPostData.length}_posts.txt`);
+                }
+
+            } catch (error) {
+                console.error('Failed during bulk download:', error);
+                showMessage('Bulk download failed. Some posts may not have been fetched.', true);
+            } finally {
+                downloadSelectedBtn.disabled = false;
+                downloadSelectedBtn.innerHTML = originalButtonContent;
+                handleCheckboxChange();
+            }
+        }
+
+        function getCommentsAsText(comments, depth = 0) {
+            let text = '';
+            comments.forEach(comment => {
+                if (comment.kind === 't1') {
+                    const data = comment.data;
+                    const indent = '  '.repeat(depth);
+                    const plainTextComment = cleanAndGetPlainText(data.body_html);
+
+                    if (plainTextComment) {
+                        plainTextComment.split('\n').forEach(line => {
+                            text += `${indent}${line.trim()}\n`;
+                        });
+                        text += '\n';
+                    }
+                    if (data.replies && data.replies.kind === 'Listing') {
+                        text += getCommentsAsText(data.replies.data.children, depth + 1);
+                    }
+                }
+            });
+            return text;
+        }
+
+        function generateAndDownloadFile() {
+            if (!fetchedPostData) {
+                showMessage('No post data available to download.', true);
+                return;
+            }
+            let fileContent = `Topic: ${fetchedPostData.title}\n\n`;
+            if (fetchedPostData.selftext_html) {
+                const cleanedSelfText = cleanAndGetPlainText(fetchedPostData.selftext_html);
+                if (cleanedSelfText) fileContent += `BY ${fetchedPostData.author}: ${cleanedSelfText}\n\n`;
+            }
+            fileContent += 'COMMENTS:\n\n';
+            fileContent += getCommentsAsText(fetchedCommentsData);
+            
+            const sanitizedTitle = fetchedPostData.title.replace(/[^a-z0-9]/gi, '_').slice(0, 50);
+            triggerDownload(fileContent, `reddit_${sanitizedTitle || 'comments'}.txt`);
+        }
+
+        function triggerDownload(content, fileName){
+             const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
